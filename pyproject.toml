@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "w3d-ct"
+version = "1.0.0"
+description = "W3D: Self-Calibrated Multi-Scale 3D Collaborative Wiener Filtering With Frequency-Split Residual Projection for Zero-Shot Low-Dose CT Denoising"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.9"
+authors = [
+    { name = "Farzan Niknejad Mazandarani", email = "fniknejad@torontomu.ca" },
+    { name = "Paul Babyn", email = "paul.babyn@saskhealthauthority.ca" },
+    { name = "Javad Alirezaie", email = "javad@torontomu.ca" },
+]
+keywords = ["low-dose CT", "denoising", "zero-shot", "Wiener filter", "medical imaging", "noise power spectrum"]
+dependencies = [
+    "torch>=2.0.0",
+    "numpy>=1.23.0",
+    "scipy>=1.10.0",
+    "scikit-image>=0.20.0",
+    "matplotlib>=3.7.0",
+]
+
+[project.optional-dependencies]
+io = ["pydicom>=2.4.0", "nibabel>=5.0.0"]
+demo = ["gradio>=4.0.0", "pydicom>=2.4.0", "nibabel>=5.0.0"]
+
+[project.scripts]
+w3d-demo = "demo:main"
+
+[tool.setuptools.packages.find]
+include = ["w3d*"]

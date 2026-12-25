@@ -1,0 +1,13 @@
+# Core W3D dependencies (zero external model weights required)
+torch>=2.0.0
+numpy>=1.23.0
+scipy>=1.10.0
+scikit-image>=0.20.0
+matplotlib>=3.7.0
+
+# Medical image I/O (DICOM & NIfTI)
+pydicom>=2.4.0
+nibabel>=5.0.0
+
+# Interactive web demo (python app.py)
+gradio>=4.0.0
