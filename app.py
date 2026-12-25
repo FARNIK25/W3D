@@ -43,18 +43,18 @@ WINDOW_LABELS = {
 }
 
 PRESET_LABELS = {
-    "25% Routine Dose (g_mid=0.20, g_hi=0.25)": "25%",
-    "10% / Ultra-Low Dose (g_mid=0.10, g_hi=0.15)": "10%",
-    "Stage-4 Clean Only (g_mid=0.00, g_hi=0.00)": "clean",
+    "25% Routine Dose (g_mid=0.20, g_edge=0.25, g_hi=0.25)": "25%",
+    "10% / Ultra-Low Dose (g_mid=0.06, g_edge=0.18, g_hi=0.11)": "10%",
+    "Stage-4 Clean Only (g_mid=0.00, g_edge=0.00, g_hi=0.00)": "clean",
     "Custom Sliders": "custom",
 }
 
 
-def _apply_preset(preset_label: str, g_mid: float, g_hi: float) -> Tuple[float, float]:
+def _apply_preset(preset_label: str, g_mid: float, g_edge: float, g_hi: float) -> Tuple[float, float, float]:
     key = PRESET_LABELS.get(preset_label, "custom")
     if key in DOSE_PRESETS:
         return DOSE_PRESETS[key]
-    return float(g_mid), float(g_hi)
+    return float(g_mid), float(g_edge), float(g_hi)
 
 
 def _format_summary_md(
@@ -101,11 +101,25 @@ def _format_summary_md(
     return "\n".join(lines)
 
 
-def _render_and_export(cache: Dict[str, Any], g_mid: float, g_hi: float, window_label: str):
+def _render_and_export(
+    cache: Dict[str, Any],
+    g_mid: float,
+    g_edge: float,
+    g_hi: float,
+    window_label: str,
+):
     window = CLINICAL_WINDOWS[WINDOW_LABELS[window_label]]
     y0_t = torch.from_numpy(cache["input_hu"].astype(np.float32))
     cl_t = torch.from_numpy(cache["clean_hu"].astype(np.float32))
-    final_hu = frequency_split_projection(y0_t, cl_t, g_lo=0.0, g_mid=g_mid, g_hi=g_hi).numpy().astype(np.float32)
+    final_hu = frequency_split_projection(
+        y0_t,
+        cl_t,
+        g_lo=0.0,
+        g_mid=g_mid,
+        g_edge=g_edge,
+        g_hi=g_hi,
+        sigma_hu=cache["sigma_hu"],
+    ).numpy().astype(np.float32)
 
     tmp_dir = Path(tempfile.mkdtemp(prefix="w3d_demo_"))
     png_path = tmp_dir / "w3d_comparison.png"
@@ -120,6 +134,7 @@ def _render_and_export(cache: Dict[str, Any], g_mid: float, g_hi: float, window_
         used_offsets=cache["used_offsets"],
         window=window,
         g_mid=g_mid,
+        g_edge=g_edge,
         g_hi=g_hi,
         reference_hu=cache["reference_hu"],
         roi_box=cache["roi_box"],
@@ -153,6 +168,7 @@ def run_w3d_pipeline(
     thickness_mm: float,
     preset_label: str,
     g_mid: float,
+    g_edge: float,
     g_hi: float,
     window_label: str,
 ):
@@ -170,8 +186,8 @@ def run_w3d_pipeline(
         title = str(ct.metadata.get("name", sample_label))
 
     idx = int(np.clip(slice_idx, 0, ct.num_slices - 1))
-    gm, gh = _apply_preset(preset_label, g_mid, g_hi)
-    cfg = W3DConfig(slice_thickness_mm=ct.slice_thickness_mm, g_mid=gm, g_hi=gh, device="auto")
+    gm, ge, gh = _apply_preset(preset_label, g_mid, g_edge, g_hi)
+    cfg = W3DConfig(slice_thickness_mm=ct.slice_thickness_mm, g_mid=gm, g_edge=ge, g_hi=gh, device="auto")
     res = W3DDenoiser(cfg).denoise_slice(ct.volume_hu, slice_idx=idx)
 
     ref_slice = None
@@ -184,6 +200,7 @@ def run_w3d_pipeline(
         "clean_hu": res.clean_hu,
         "reference_hu": ref_slice,
         "calibration": res.calibration,
+        "sigma_hu": float(res.diagnostics.get("sigma_hu", res.calibration["ref_sigma_hu"])),
         "elapsed_sec": res.elapsed_sec,
         "used_offsets": res.used_offsets,
         "roi_box": roi_box,
@@ -192,14 +209,20 @@ def run_w3d_pipeline(
         "slice_idx": idx,
         "thickness": ct.slice_thickness_mm,
     }
-    img_out, md_out, npy_out, png_out = _render_and_export(cache, gm, gh, window_label)
-    return cache, img_out, md_out, npy_out, png_out, gm, gh
+    img_out, md_out, npy_out, png_out = _render_and_export(cache, gm, ge, gh, window_label)
+    return cache, img_out, md_out, npy_out, png_out, gm, ge, gh
 
 
-def fast_update_grain(cache: Dict[str, Any] | None, g_mid: float, g_hi: float, window_label: str):
+def fast_update_grain(
+    cache: Dict[str, Any] | None,
+    g_mid: float,
+    g_edge: float,
+    g_hi: float,
+    window_label: str,
+):
     if not cache:
-        return None, "Run **Denoise with W3D** first to enable instant Stage-5 grain and window adjustments.", None, None
-    return _render_and_export(cache, float(g_mid), float(g_hi), window_label)
+        return None, "Run **Denoise with W3D** first to enable instant Stage-5 edge/grain and window adjustments.", None, None
+    return _render_and_export(cache, float(g_mid), float(g_edge), float(g_hi), window_label)
 
 
 def on_sample_change(sample_label: str):
@@ -207,12 +230,13 @@ def on_sample_change(sample_label: str):
     ct = load_ct_input(BUNDLED_SAMPLES[key])
     preset = str(ct.metadata.get("dose_preset", "25%"))
     preset_lbl = next((lbl for lbl, k in PRESET_LABELS.items() if k == preset), list(PRESET_LABELS.keys())[0])
-    gm, gh = DOSE_PRESETS[preset]
+    gm, ge, gh = DOSE_PRESETS[preset]
     return (
         gr.update(minimum=0, maximum=max(0, ct.num_slices - 1), value=int(ct.default_slice)),
         float(ct.slice_thickness_mm),
         preset_lbl,
         gm,
+        ge,
         gh,
     )
 
@@ -222,7 +246,7 @@ def build_demo() -> gr.Blocks:
         gr.Markdown(
             """
             # W3D: Zero-Shot Volumetric Low-Dose CT Denoising
-            **Self-Calibrated Multi-Scale 3D Collaborative Wiener Filtering With Frequency-Split Residual Projection**
+            **Self-Calibrated Multi-Scale 3D Collaborative Wiener Filtering With Structure-Guided Frequency-Split Residual Projection**
 
             Dataset-free CT restoration operating directly in Hounsfield Units (HU) from a single scan — zero external training data,
             zero paired NDCT images, and zero raw sinograms. Select a bundled CT slab below or upload your own noisy LDCT volume/slice
@@ -257,19 +281,20 @@ def build_demo() -> gr.Blocks:
                 )
                 preset_dd = gr.Dropdown(
                     choices=list(PRESET_LABELS.keys()),
-                    value="10% / Ultra-Low Dose (g_mid=0.10, g_hi=0.15)",
-                    label="Stage-5 Clinical Grain Preset (g_lo = 0 locked)",
+                    value="10% / Ultra-Low Dose (g_mid=0.06, g_edge=0.18, g_hi=0.11)",
+                    label="Stage-5 Structure-Guided Preset (g_lo = 0 locked)",
                 )
                 with gr.Row():
-                    g_mid_sl = gr.Slider(0.0, 0.40, value=0.10, step=0.01, label="g_mid (mid-band)")
-                    g_hi_sl = gr.Slider(0.0, 0.50, value=0.15, step=0.01, label="g_hi (fine grain)")
+                    g_mid_sl = gr.Slider(0.0, 0.40, value=0.06, step=0.01, label="g_mid (tissue)")
+                    g_edge_sl = gr.Slider(0.0, 0.50, value=0.18, step=0.01, label="g_edge (edges)")
+                    g_hi_sl = gr.Slider(0.0, 0.50, value=0.11, step=0.01, label="g_hi (grain)")
                 window_dd = gr.Dropdown(
                     choices=list(WINDOW_LABELS.keys()),
                     value=list(WINDOW_LABELS.keys())[0],
                     label="Clinical Display Window",
                 )
                 run_btn = gr.Button("Denoise with W3D", variant="primary", size="lg")
-                instant_btn = gr.Button("Update Stage-5 Grain / Window (Instant)", variant="secondary")
+                instant_btn = gr.Button("Update Stage-5 Detail / Grain / Window (Instant)", variant="secondary")
 
             with gr.Column(scale=2):
                 out_img = gr.Image(label="W3D Comparison & 2D Radial NPS", type="filepath")
@@ -286,21 +311,21 @@ def build_demo() -> gr.Blocks:
         sample_dd.change(
             on_sample_change,
             inputs=[sample_dd],
-            outputs=[slice_slider, thickness_num, preset_dd, g_mid_sl, g_hi_sl],
+            outputs=[slice_slider, thickness_num, preset_dd, g_mid_sl, g_edge_sl, g_hi_sl],
         )
         preset_dd.change(
             _apply_preset,
-            inputs=[preset_dd, g_mid_sl, g_hi_sl],
-            outputs=[g_mid_sl, g_hi_sl],
+            inputs=[preset_dd, g_mid_sl, g_edge_sl, g_hi_sl],
+            outputs=[g_mid_sl, g_edge_sl, g_hi_sl],
         )
         run_btn.click(
             run_w3d_pipeline,
-            inputs=[source_mode, sample_dd, upload_file, slice_slider, thickness_num, preset_dd, g_mid_sl, g_hi_sl, window_dd],
-            outputs=[cache_state, out_img, out_md, dl_npy, dl_png, g_mid_sl, g_hi_sl],
+            inputs=[source_mode, sample_dd, upload_file, slice_slider, thickness_num, preset_dd, g_mid_sl, g_edge_sl, g_hi_sl, window_dd],
+            outputs=[cache_state, out_img, out_md, dl_npy, dl_png, g_mid_sl, g_edge_sl, g_hi_sl],
         )
         instant_btn.click(
             fast_update_grain,
-            inputs=[cache_state, g_mid_sl, g_hi_sl, window_dd],
+            inputs=[cache_state, g_mid_sl, g_edge_sl, g_hi_sl, window_dd],
             outputs=[out_img, out_md, dl_npy, dl_png],
         )
 

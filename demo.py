@@ -59,6 +59,7 @@ def render_comparison_figure(
     window: Tuple[float, float],
     g_mid: float,
     g_hi: float,
+    g_edge: float = 0.0,
     reference_hu: np.ndarray | None = None,
     roi_box: Tuple[int, int, int, int] | None = None,
     title: str = "W3D Zero-Shot LDCT Denoising",
@@ -77,7 +78,7 @@ def render_comparison_figure(
     panels = [
         ("Noisy LDCT Input", ldct_hu, None),
         ("Stage 4: W3D Clean (g = 0)", clean_hu, None),
-        (f"Stage 5: W3D Final ({g_mid:.2f}, {g_hi:.2f})", final_hu, None),
+        (f"Stage 5: W3D ({g_mid:.2f}, {g_edge:.2f}, {g_hi:.2f})", final_hu, None),
     ]
     if has_ref:
         panels.append(("Reference Full-Dose NDCT", reference_hu, None))
@@ -213,10 +214,11 @@ def parse_args() -> argparse.Namespace:
         "--preset",
         choices=["25%", "10%", "clean"],
         default=None,
-        help="Stage-5 grain preset (25%%: (0.20,0.25), 10%%: (0.10,0.15), clean: (0,0)).",
+        help="Stage-5 preset for (g_mid, g_edge, g_hi): 25%%=(0.20,0.25,0.25), 10%%=(0.06,0.18,0.11), clean=(0,0,0).",
     )
-    p.add_argument("--g-mid", type=float, default=None, help="Override Stage-5 mid-band gain g_mid.")
-    p.add_argument("--g-hi", type=float, default=None, help="Override Stage-5 high-band gain g_hi.")
+    p.add_argument("--g-mid", type=float, default=None, help="Override Stage-5 mid-band tissue gain g_mid.")
+    p.add_argument("--g-edge", type=float, default=None, help="Override Stage-5 structure-guided edge gain g_edge.")
+    p.add_argument("--g-hi", type=float, default=None, help="Override Stage-5 high-band grain gain g_hi.")
     p.add_argument(
         "--window",
         choices=sorted(CLINICAL_WINDOWS.keys()),
@@ -244,6 +246,8 @@ def main() -> None:
     cfg = W3DConfig.from_preset(dose_preset=preset, slice_thickness_mm=ct.slice_thickness_mm, device=args.device)
     if args.g_mid is not None:
         cfg.g_mid = float(args.g_mid)
+    if args.g_edge is not None:
+        cfg.g_edge = float(args.g_edge)
     if args.g_hi is not None:
         cfg.g_hi = float(args.g_hi)
 
@@ -257,7 +261,8 @@ def main() -> None:
     print(f"Loaded: {ct.metadata.get('name', in_path.name)}")
     print(
         f"  Shape: {ct.volume_hu.shape} | Slice thickness: {ct.slice_thickness_mm:.2f} mm | "
-        f"Device: {cfg.resolve_device()} | Stage-5 preset: {preset} (g_mid={cfg.g_mid:.2f}, g_hi={cfg.g_hi:.2f}, g_lo=0)"
+        f"Device: {cfg.resolve_device()} | Stage-5 preset: {preset} "
+        f"(g_mid={cfg.g_mid:.2f}, g_edge={cfg.g_edge:.2f}, g_hi={cfg.g_hi:.2f}, g_lo=0)"
     )
 
     out_dir = Path(args.output_dir)
@@ -315,6 +320,7 @@ def main() -> None:
         window=window,
         g_mid=cfg.g_mid,
         g_hi=cfg.g_hi,
+        g_edge=cfg.g_edge,
         reference_hu=ref_slice,
         roi_box=roi_box,
         title=str(ct.metadata.get("name", f"W3D Demo ({stem}, slice {target_idx})")),

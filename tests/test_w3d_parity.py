@@ -111,7 +111,11 @@ def test_parity_with_reference_research_code() -> None:
         rho_fine=cal_ref["rho_fine"], rho_coarse=cal_ref["rho_coarse"],
         pass1_mode="hard", stein_alpha=2.7,
     )
-    out_ref_t = ref_fsplit(stk_t[ci_ref], clean_ref_t, g_lo=0.0, g_mid=0.10, g_hi=0.15)
+    sig_ref = float(np.sqrt(max(cal_ref["ac15"][15, 15], 0.0)) * np.sqrt(max(scs_ref[ci_ref], 1e-4)))
+    out_ref_t = ref_fsplit(
+        stk_t[ci_ref], clean_ref_t,
+        g_lo=0.0, g_mid=0.06, g_hi=0.11, g_edge=0.18, sigma_hu=sig_ref,
+    )
     clean_ref = clean_ref_t.cpu().numpy()
     out_ref = out_ref_t.cpu().numpy()
 

@@ -38,12 +38,14 @@ class W3DConfig:
     lambda_ht: float = 2.7
     pass1_mode: str = "hard"
 
-    # Stage 5: Frequency-split residual projection (g_lo = 0 blocks blotch re-injection)
+    # Stage 5: Structure-guided frequency-split residual projection (g_lo = 0 blocks blotch re-injection)
     g_lo: float = 0.0
     g_mid: float = 0.20
+    g_edge: float = 0.25
     g_hi: float = 0.25
     sig_lo: float = 2.5
     sig_hi: float = 1.0
+    struct_kappa: float = 0.9
 
     # Execution device ("auto", "cuda", "mps", or "cpu")
     device: str = "auto"
@@ -60,10 +62,11 @@ class W3DConfig:
         key = dose_preset.strip().lower()
         if key not in DOSE_PRESETS:
             raise ValueError(f"Unknown dose_preset '{dose_preset}'. Choose from {list(DOSE_PRESETS)}.")
-        g_mid, g_hi = DOSE_PRESETS[key]
+        g_mid, g_edge, g_hi = DOSE_PRESETS[key]
         return cls(
             slice_thickness_mm=slice_thickness_mm,
             g_mid=g_mid,
+            g_edge=g_edge,
             g_hi=g_hi,
             device=device,
             **kwargs,
@@ -146,6 +149,7 @@ class W3DDenoiser:
         volume_hu: np.ndarray,
         slice_idx: int | None = None,
         g_mid: float | None = None,
+        g_edge: float | None = None,
         g_hi: float | None = None,
         recalibrate: bool = False,
     ) -> W3DResult:
@@ -200,14 +204,22 @@ class W3DDenoiser:
 
         gm = self.config.g_mid if g_mid is None else float(g_mid)
         gh = self.config.g_hi if g_hi is None else float(g_hi)
+        if g_edge is not None:
+            ge = float(g_edge)
+        else:
+            ge = 0.0 if (gm == 0.0 and gh == 0.0) else self.config.g_edge
+        sig_z = float((max(scales[c_idx], 1e-4) ** 0.5) * self._cal["ref_sigma_hu"])
         out_t = frequency_split_projection(
             stk_t[c_idx],
             clean_t,
             g_lo=self.config.g_lo,
             g_mid=gm,
             g_hi=gh,
+            g_edge=ge,
+            sigma_hu=sig_z,
             sig_lo=self.config.sig_lo,
             sig_hi=self.config.sig_hi,
+            struct_kappa=self.config.struct_kappa,
         )
         if self.device.type == "cuda":
             torch.cuda.synchronize()
@@ -221,7 +233,7 @@ class W3DDenoiser:
             calibration=dict(self._cal),
             slice_scale=float(scales[c_idx]),
             used_offsets=list(used_off),
-            diagnostics={**wiener_info, **align_meta, "device": str(self.device)},
+            diagnostics={**wiener_info, **align_meta, "sigma_hu": sig_z, "device": str(self.device)},
         )
 
     def denoise_volume(
@@ -255,6 +267,7 @@ def denoise_slice(
     slice_thickness_mm: float = 3.0,
     dose_preset: str = "25%",
     g_mid: float | None = None,
+    g_edge: float | None = None,
     g_hi: float | None = None,
     device: str = "auto",
 ) -> W3DResult:
@@ -262,6 +275,8 @@ def denoise_slice(
     cfg = W3DConfig.from_preset(dose_preset=dose_preset, slice_thickness_mm=slice_thickness_mm, device=device)
     if g_mid is not None:
         cfg.g_mid = float(g_mid)
+    if g_edge is not None:
+        cfg.g_edge = float(g_edge)
     if g_hi is not None:
         cfg.g_hi = float(g_hi)
     return W3DDenoiser(cfg).denoise_slice(volume_hu, slice_idx=slice_idx)
@@ -272,6 +287,7 @@ def denoise_volume(
     slice_thickness_mm: float = 3.0,
     dose_preset: str = "25%",
     g_mid: float | None = None,
+    g_edge: float | None = None,
     g_hi: float | None = None,
     device: str = "auto",
     progress_cb: Callable[[int, int, float], None] | None = None,
@@ -280,6 +296,8 @@ def denoise_volume(
     cfg = W3DConfig.from_preset(dose_preset=dose_preset, slice_thickness_mm=slice_thickness_mm, device=device)
     if g_mid is not None:
         cfg.g_mid = float(g_mid)
+    if g_edge is not None:
+        cfg.g_edge = float(g_edge)
     if g_hi is not None:
         cfg.g_hi = float(g_hi)
     return W3DDenoiser(cfg).denoise_volume(volume_hu, progress_cb=progress_cb)
