@@ -19,10 +19,14 @@ from w3d import (
 
 
 def test_bundled_samples_3d() -> None:
-    """Verify W3D runs end-to-end on both bundled samples and markedly improves PSNR & blotches."""
-    for name, expected_gain_db in (
-        ("piglet_dual_exposure_slab.npz", 2.0),
-        ("synthetic_liver_ct_slab.npz", 4.0),
+    """Verify W3D runs end-to-end on all 6 bundled multi-dataset samples and improves fidelity."""
+    for name, expected_gain_db, expected_slab in (
+        ("abdomen_b30f_25pct_slab.npz", 3.0, 7),
+        ("piglet_dual_exposure_slab.npz", 2.0, 7),
+        ("thoracic_uld_slab.npz", 4.0, 7),
+        ("chest_b50f_10pct_slab.npz", 4.0, 7),
+        ("neuro_h40s_25pct_slab.npz", 2.0, 3),
+        ("synthetic_liver_ct_slab.npz", 4.0, 7),
     ):
         sample_path = REPO_ROOT / "samples" / name
         assert sample_path.exists(), f"Missing sample: {sample_path}"
@@ -33,7 +37,7 @@ def test_bundled_samples_3d() -> None:
 
         assert res.denoised_hu.shape == ct.volume_hu.shape[1:]
         assert np.isfinite(res.denoised_hu).all()
-        assert len(res.used_offsets) == 7
+        assert len(res.used_offsets) == expected_slab, f"Expected S={expected_slab}, got {res.used_offsets}"
 
         ref = ct.reference_hu[ct.default_slice]
         m_in = evaluate_slice(ref, res.input_hu, window=ct.default_window)
@@ -42,7 +46,7 @@ def test_bundled_samples_3d() -> None:
         print(
             f"[PASS] {name}: LDCT {m_in['psnr_win']:.2f} dB -> W3D {m_out['psnr_win']:.2f} dB "
             f"(+{gain:.2f} dB), RMSE {m_in['rmse_body']:.1f} -> {m_out['rmse_body']:.1f} HU, "
-            f"LF Blotch {m_in['lf_blotch']:.2f} -> {m_out['lf_blotch']:.2f} ({res.elapsed_sec:.2f}s)"
+            f"S={len(res.used_offsets)} ({res.elapsed_sec:.2f}s)"
         )
         assert gain >= expected_gain_db, f"Unexpectedly low PSNR gain {gain:.2f} dB on {name}"
         assert m_out["rmse_body"] < m_in["rmse_body"]

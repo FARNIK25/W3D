@@ -34,7 +34,7 @@ W3D exploits a fundamental physical asymmetry of helical CT: reconstruction nois
 ## Quick Demo (Online & Local)
 
 ### Option 1 — One-Click Interactive Google Colab Demo (No Local Setup)
-Click the badge below to launch W3D on a free Colab GPU, test both bundled CT slabs, tune Stage-5 structure-guided edge/grain controls `(g_mid, g_edge, g_hi)` interactively, or **upload and denoise your own noisy LDCT scan**:
+Click the badge below to launch W3D on a free Colab GPU, test all **6 bundled multi-organ CT datasets**, tune Stage-5 structure-guided controls `(g_mid, g_edge, g_hi)` in real time, or **upload and denoise your own noisy LDCT scan**:
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/FARNIK25/W3D/blob/main/notebooks/W3D_Quickstart_Colab.ipynb)
 
@@ -44,15 +44,17 @@ git clone https://github.com/FARNIK25/W3D.git
 cd W3D
 pip install -r requirements.txt
 
-# 1. Run on bundled real preclinical dual-exposure Piglet CT (11-slice slab)
-python demo.py --sample piglet
-
-# 2. Run on bundled synthetic liver-metastasis CT phantom (11-slice slab)
-python demo.py --sample phantom
+# Run on any of the 6 bundled multi-dataset CT slabs:
+python demo.py --sample abdomen     # Mayo 25% B30f Abdomen (liver metastasis)
+python demo.py --sample piglet      # Real dual-exposure Piglet CT
+python demo.py --sample thoracic    # Real ultra-low-dose Thoracic CT (photon starvation)
+python demo.py --sample chest       # Mayo 10% sharp-kernel B50f Chest (pulmonary nodule)
+python demo.py --sample neuro       # Mayo 25% thick-slice 5.0 mm H40s Neuro (S=3 mode)
+python demo.py --sample phantom     # 100% synthetic liver-lesion CT phantom
 ```
 
 ### Option 3 — Local Interactive Web UI (Gradio)
-Launch a browser interface with one-click sample selection, drag-and-drop LDCT upload, real-time Stage-5 `(g_mid, g_edge, g_hi)` sliders (`g_lo = 0` locked), 2D radial NPS plots, and `.npy` / `.png` downloads:
+Launch a browser interface with a dropdown for all 6 bundled datasets, drag-and-drop custom LDCT upload, real-time Stage-5 `(g_mid, g_edge, g_hi)` sliders (`g_lo = 0` locked), 2D radial NPS plots, and `.npy` / `.png` downloads:
 ```bash
 python app.py
 # Add --share to generate a temporary public link
@@ -82,24 +84,56 @@ python demo.py --input path/to/ldct.npz --g-mid 0.10 --g-edge 0.22 --g-hi 0.18 -
 
 ---
 
-## Bundled Sample Outputs
+## Bundled Multi-Dataset Sample Gallery (6 Datasets Across >25× Noise Span)
 
-Two lightweight, ready-to-run 11-slice CT slabs (`~8.6 MB` total) are bundled in [`samples/`](samples/):
+Six ready-to-run lossless `int16` HU sample slabs are bundled in [`samples/`](samples/), spanning every clinical and preclinical protocol in the paper — from low-noise `5.0 mm` head CT (`~10 HU`) to photon-starved sharp-kernel `10%`-dose chest CT (`~257 HU`) — all restored with **identical fixed defaults and zero retraining**:
 
-### 1. Real Preclinical Dual-Exposure Piglet CT (`samples/piglet_dual_exposure_slab.npz`)
-11 contiguous slices (slices 61–71, center = 66, $1.0\text{ mm}$) from the public dual-exposure Piglet CT dataset (Yi & Babyn, *IEEE TMI* 2018) with independent low-dose and full-dose acquisitions:
-- **LDCT Input:** `PSNR_win = 24.47 dB`, `SSIM_win = 0.7767`, `NPS L1 = 0.780`, `LF Blotch = 5.16`
-- **W3D Final (`10%` preset `(0.06, 0.18, 0.11)`, `3.17 s`):** **`PSNR_win = 27.09 dB` (`+2.62 dB`)**, **`SSIM_win = 0.8490`**, **`NPS L1 = 0.322` (`2.4×` lower)**, **`LF Blotch = 0.60` (`8.6×` lower)**
+| CLI Key | Dataset & Clinical Protocol | Slab / Thick. | Window (HU) | Blind Cal. $\hat{\sigma}$ | LDCT → **W3D** `PSNR_win` | LDCT → **W3D** `RMSE_body` |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| `abdomen` | **Mayo 25% Abdomen** (`L299`, B30f, liver metastasis) | 9 sl. / 3.0 mm (`S=7`) | `[-160, 240]` | `33.2 HU` | `26.22 →` **`31.21 dB`** (`+4.99`) | `28.1 →` **`16.3 HU`** |
+| `piglet` | **Real Dual-Exposure Piglet** (Yi & Babyn 2018, sl. 66) | 11 sl. / 1.0 mm (`S=7`) | `[-160, 240]` | `35.5 HU` | `24.47 →` **`27.09 dB`** (`+2.62`) | `73.4 →` **`67.6 HU`** |
+| `thoracic` | **Real Ultra-LD Thoracic** (dual-exp. photon starvation) | 9 sl. / 1.0 mm (`S=7`) | `[-1000, 200]` | `194.8 HU` | `19.95 →` **`25.03 dB`** (`+5.08`) | `174.0 →` **`101.2 HU`** |
+| `chest` | **Mayo 10% Sharp-Kernel Chest** (`C012`, B50f, nodule) | 9 sl. / 1.5 mm (`S=7`) | `[-1000, 200]` | `256.5 HU` | `17.69 →` **`24.66 dB`** (`+6.97`) | `217.5 →` **`91.3 HU`** |
+| `neuro` | **Mayo 25% Thick-Slice Neuro** (`N005`, H40s, brain met.) | 7 sl. / 5.0 mm (`S=3`) | `[0, 80]` | `10.4 HU` | `30.09 →` **`32.81 dB`** (`+2.72`) | `7.2 →` **`6.0 HU`** |
+| `phantom` | **Synthetic Liver-Lesion Phantom** (PHI-free, 3D corr.) | 11 sl. / 3.0 mm (`S=7`) | `[-160, 240]` | `29.1 HU` | `27.46 →` **`37.40 dB`** (`+9.94`) | `29.9 →` **`10.0 HU`** |
+
+### 1. Mayo Clinic 25%-Dose Abdomen CT — Colorectal Liver Metastasis (`--sample abdomen`)
+Held-out test patient `L299` (slice 126, `3.0 mm` B30f): W3D removes hepatic blotches (`LF Blotch: 4.57 → 0.34`, `13.3×` reduction) while preserving crisp metastasis margins and natural CT grain (`NPS L1 = 0.208`).
+
+<p align="center">
+  <img src="assets/demo_abdomen_comparison.png" alt="W3D Output on Mayo 25%-Dose Abdomen CT" width="100%"/>
+</p>
+
+### 2. Real Preclinical Dual-Exposure Piglet CT (`--sample piglet`)
+Real scanner low-dose and full-dose acquisitions (Yi & Babyn, *IEEE TMI* 2018, slice 66): W3D eliminates horizontal streaks and visceral blotches (`LF Blotch: 5.16 → 0.60`, `NPS L1: 0.780 → 0.322`).
 
 <p align="center">
   <img src="assets/demo_piglet_comparison.png" alt="W3D Output on Real Dual-Exposure Piglet CT" width="100%"/>
 </p>
 
-### 2. Synthetic Anthropomorphic Liver-Metastasis CT Phantom (`samples/synthetic_liver_ct_slab.npz`)
-100% synthetic PHI-free 11-slice ($3.0\text{ mm}$) abdominal phantom featuring a subtle hypodense liver metastasis ($-34\text{ HU}$), small cyst ($-42\text{ HU}$), branching portal vessels, a shifting bowel gas pocket (testing Stage-2 mismatch rejection), and ramp-filtered 3D correlated helical CT noise ($\sigma \approx 30\text{ HU}$):
-- **LDCT Input:** `PSNR_win = 27.46 dB`, `SSIM_win = 0.7791`, `RMSE_body = 29.9 HU`
-- **W3D Clean (`g = 0`):** **`PSNR_win = 41.60 dB` (`+14.14 dB`)**, **`SSIM_win = 0.9864`**, **`RMSE_body = 6.6 HU`**
-- **W3D Final (`25%` preset `(0.20, 0.25, 0.25)`, `2.89 s`):** **`PSNR_win = 37.40 dB` (`+9.94 dB`)**, **`SSIM_win = 0.9314`**, **`RMSE_body = 10.0 HU`**
+### 3. Real Ultra-Low-Dose Thoracic CT — Extreme Photon Starvation (`--sample thoracic`)
+Real dual-exposure clinical thoracic scan (slice 182, blind calibrated `ref SD = 194.8 HU`): W3D gains `+5.08 dB` (`RMSE: 174.0 → 101.2 HU`) while preserving fine pulmonary vessels and matching the NDCT NPS slope (`NPS L1 = 0.201`).
+
+<p align="center">
+  <img src="assets/demo_thoracic_comparison.png" alt="W3D Output on Real Ultra-Low-Dose Thoracic CT" width="100%"/>
+</p>
+
+### 4. Mayo Clinic 10%-Dose Sharp-Kernel B50f Chest CT — Solid Pulmonary Nodule (`--sample chest`)
+Patient `C012` (slice 197, `1.5 mm` sharp B50f kernel, blind calibrated `ref SD = 256.5 HU`): Stage 1 blindly captures the negative sidelobe of the B50f reconstruction kernel, delivering `+6.97 dB` (`RMSE: 217.5 → 91.3 HU`) with crisp solid-nodule margins.
+
+<p align="center">
+  <img src="assets/demo_chest_comparison.png" alt="W3D Output on Mayo 10%-Dose B50f Chest CT" width="100%"/>
+</p>
+
+### 5. Mayo Clinic 25%-Dose Thick-Slice H40s Neuro CT — Spacing-Aware `S=3` Mode (`--sample neuro`)
+Patient `N005` (slice 8, `5.0 mm` H40s, tight `[0, 80] HU` brain window, blind calibrated `ref SD = 10.4 HU`): W3D automatically selects the 3-slice slab (`S=3`, `~1.0 s/slice`) and gains `+2.72 dB` (`SSIM: 0.9615 → 0.9680`) without blurring cortical parenchyma.
+
+<p align="center">
+  <img src="assets/demo_neuro_comparison.png" alt="W3D Output on Mayo 25%-Dose Neuro CT" width="100%"/>
+</p>
+
+### 6. Synthetic Anthropomorphic Liver-Lesion CT Phantom (`--sample phantom`)
+100% synthetic PHI-free 11-slice abdominal phantom with subtle hypodense liver lesions (`-34 HU` and `-42 HU`), portal vessels, a shifting bowel gas pocket, and ramp-filtered 3D correlated helical CT noise (`W3D Clean: 41.60 dB / SSIM 0.9864`; `W3D Final: 37.40 dB / SSIM 0.9314`).
 
 <p align="center">
   <img src="assets/demo_phantom_comparison.png" alt="W3D Output on Synthetic Liver-Lesion CT Phantom" width="100%"/>
@@ -113,7 +147,7 @@ Two lightweight, ready-to-run 11-slice CT slabs (`~8.6 MB` total) are bundled in
 from w3d import W3DConfig, W3DDenoiser, denoise_slice, denoise_volume, load_ct_input
 
 # 1. Load a 3D CT volume (DICOM folder, .nii.gz, .npz, or .npy) in HU
-ct = load_ct_input("samples/piglet_dual_exposure_slab.npz")
+ct = load_ct_input("samples/abdomen_b30f_25pct_slab.npz")
 
 # 2. One-line denoising of a single target slice (with automatic Stage-1 calibration)
 #    Presets for (g_mid, g_edge, g_hi): "25%" -> (0.20, 0.25, 0.25), "10%" -> (0.06, 0.18, 0.11), "clean" -> (0, 0, 0)
@@ -121,7 +155,7 @@ res = denoise_slice(
     ct.volume_hu,
     slice_idx=ct.default_slice,
     slice_thickness_mm=ct.slice_thickness_mm,
-    dose_preset="10%",
+    dose_preset="25%",
 )
 final_hu = res.denoised_hu      # Stage-5 structure-guided output in HU
 clean_hu = res.clean_hu         # Stage-4 blotch-free output in HU
@@ -137,6 +171,10 @@ vol_denoised_hu = denoiser.denoise_volume(ct.volume_hu)
 ## Summary of Multi-Domain Benchmark Results (Paper)
 
 All OOD cohorts were evaluated with **zero retraining** and identical fixed defaults across 1,839 unseen slices and 49 radiologist-annotated clinical lesions (Laguerre–Gauss Channelized Hotelling Observer `LG-CHO d'`). **W3D ranks #1 across all 12 OOD fidelity metrics** and achieves the highest observer lesion detectability across all three organs:
+
+<p align="center">
+  <img src="assets/fig3_nps_cross_protocol.png" alt="W3D 2D Radial NPS, Fidelity vs Texture Pareto, and Cross-Protocol Generalization" width="100%"/>
+</p>
 
 | Cohort (Protocol) | LDCT Input | RED-CNN (Sup) | Mask2Noise (Sup) | Noise2Sim (SSL) | BM4D (ZS) | **W3D (Ours, ZS)** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -177,16 +215,20 @@ W3D/
 │   ├── io.py                     # DICOM / NIfTI / NPZ / NPY loader & HU windowing
 │   ├── metrics.py                # Windowed PSNR/SSIM, RMSE_body, 2D radial NPS analysis
 │   └── pipeline.py               # High-level W3DConfig, W3DDenoiser, denoise_slice/volume
-├── demo.py                       # One-command CLI demo (bundled samples or custom LDCT)
+├── demo.py                       # One-command CLI demo (6 bundled datasets or custom LDCT)
 ├── app.py                        # Interactive Gradio web demo (local or HF Spaces)
 ├── notebooks/
 │   └── W3D_Quickstart_Colab.ipynb # One-click Google Colab GPU demo & custom scan upload
-├── samples/                      # Lightweight bundled 11-slice CT slabs (~8.6 MB total)
+├── samples/                      # 6 bundled multi-dataset CT slabs (lossless int16 HU)
+│   ├── abdomen_b30f_25pct_slab.npz
 │   ├── piglet_dual_exposure_slab.npz
+│   ├── thoracic_uld_slab.npz
+│   ├── chest_b50f_10pct_slab.npz
+│   ├── neuro_h40s_25pct_slab.npz
 │   └── synthetic_liver_ct_slab.npz
-├── assets/                       # Pipeline schematic & reproducible demo figures
+├── assets/                       # Pipeline schematic, cross-protocol chart & 6 demo figures
 ├── tests/
-│   └── test_w3d_parity.py        # End-to-end & numerical parity verification tests
+│   └── test_w3d_parity.py        # 6-dataset end-to-end & numerical parity tests
 ├── pyproject.toml
 ├── requirements.txt
 └── LICENSE
@@ -217,5 +259,5 @@ If you find **W3D** useful in your research, please cite:
 ```
 
 ## Acknowledgments
-- The bundled preclinical Piglet CT slab is sourced from the public multi-dose Piglet dataset by Yi & Babyn (*IEEE TMI*, 2018).
-- Benchmark clinical cohorts used in the paper are from the Mayo Clinic / TCIA Low-Dose CT Image and Projection Data collection (Moen *et al.*, *Med. Phys.*, 2021).
+- The bundled preclinical Piglet and dual-exposure Thoracic CT slabs are sourced from the public multi-dose datasets by Yi & Babyn (*IEEE TMI*, 2018).
+- The bundled Abdomen, Chest, and Neuro clinical CT slabs are de-identified excerpts from the open-access Mayo Clinic / TCIA Low-Dose CT Image and Projection Data collection (Moen *et al.*, *Med. Phys.*, 2021; CC-BY 3.0).

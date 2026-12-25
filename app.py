@@ -31,8 +31,12 @@ from w3d import (
 )
 
 SAMPLE_LABELS = {
-    "Real Dual-Exposure Piglet CT (11-slice slab, 1.0 mm)": "piglet",
-    "Synthetic Liver-Metastasis CT Phantom (11-slice slab, 3.0 mm)": "phantom",
+    "Mayo 25%-Dose Abdomen CT (L299, 3.0 mm B30f — Liver Metastasis)": "abdomen",
+    "Real Dual-Exposure Piglet CT (Slice 66, 1.0 mm)": "piglet",
+    "Real Ultra-Low-Dose Thoracic CT (Slice 182 — Photon Starvation)": "thoracic",
+    "Mayo 10%-Dose Sharp-Kernel Chest CT (C012, 1.5 mm B50f — Nodule)": "chest",
+    "Mayo 25%-Dose Thick-Slice Neuro CT (N005, 5.0 mm H40s — S=3)": "neuro",
+    "Synthetic Liver-Metastasis CT Phantom (3.0 mm)": "phantom",
 }
 
 WINDOW_LABELS = {
@@ -231,6 +235,10 @@ def on_sample_change(sample_label: str):
     preset = str(ct.metadata.get("dose_preset", "25%"))
     preset_lbl = next((lbl for lbl, k in PRESET_LABELS.items() if k == preset), list(PRESET_LABELS.keys())[0])
     gm, ge, gh = DOSE_PRESETS[preset]
+    win_lbl = next(
+        (lbl for lbl, wk in WINDOW_LABELS.items() if CLINICAL_WINDOWS[wk] == ct.default_window),
+        list(WINDOW_LABELS.keys())[0],
+    )
     return (
         gr.update(minimum=0, maximum=max(0, ct.num_slices - 1), value=int(ct.default_slice)),
         float(ct.slice_thickness_mm),
@@ -238,6 +246,7 @@ def on_sample_change(sample_label: str):
         gm,
         ge,
         gh,
+        win_lbl,
     )
 
 
@@ -273,21 +282,21 @@ def build_demo() -> gr.Blocks:
                     file_types=[".npz", ".npy", ".nii", ".gz", ".dcm"],
                     visible=False,
                 )
-                slice_slider = gr.Slider(0, 10, value=5, step=1, label="Target Slice Index")
+                slice_slider = gr.Slider(0, 8, value=4, step=1, label="Target Slice Index")
                 thickness_num = gr.Number(
-                    value=1.0,
+                    value=3.0,
                     label="Slice Thickness (mm) — S=7 if <4 mm, S=3 if >=4 mm",
                     precision=2,
                 )
                 preset_dd = gr.Dropdown(
                     choices=list(PRESET_LABELS.keys()),
-                    value="10% / Ultra-Low Dose (g_mid=0.06, g_edge=0.18, g_hi=0.11)",
+                    value="25% Routine Dose (g_mid=0.20, g_edge=0.25, g_hi=0.25)",
                     label="Stage-5 Structure-Guided Preset (g_lo = 0 locked)",
                 )
                 with gr.Row():
-                    g_mid_sl = gr.Slider(0.0, 0.40, value=0.06, step=0.01, label="g_mid (tissue)")
-                    g_edge_sl = gr.Slider(0.0, 0.50, value=0.18, step=0.01, label="g_edge (edges)")
-                    g_hi_sl = gr.Slider(0.0, 0.50, value=0.11, step=0.01, label="g_hi (grain)")
+                    g_mid_sl = gr.Slider(0.0, 0.40, value=0.20, step=0.01, label="g_mid (tissue)")
+                    g_edge_sl = gr.Slider(0.0, 0.50, value=0.25, step=0.01, label="g_edge (edges)")
+                    g_hi_sl = gr.Slider(0.0, 0.50, value=0.25, step=0.01, label="g_hi (grain)")
                 window_dd = gr.Dropdown(
                     choices=list(WINDOW_LABELS.keys()),
                     value=list(WINDOW_LABELS.keys())[0],
@@ -311,7 +320,7 @@ def build_demo() -> gr.Blocks:
         sample_dd.change(
             on_sample_change,
             inputs=[sample_dd],
-            outputs=[slice_slider, thickness_num, preset_dd, g_mid_sl, g_edge_sl, g_hi_sl],
+            outputs=[slice_slider, thickness_num, preset_dd, g_mid_sl, g_edge_sl, g_hi_sl, window_dd],
         )
         preset_dd.change(
             _apply_preset,

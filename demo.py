@@ -34,7 +34,11 @@ from w3d import (
 
 REPO_ROOT = Path(__file__).resolve().parent
 BUNDLED_SAMPLES: Dict[str, Path] = {
+    "abdomen": REPO_ROOT / "samples" / "abdomen_b30f_25pct_slab.npz",
     "piglet": REPO_ROOT / "samples" / "piglet_dual_exposure_slab.npz",
+    "thoracic": REPO_ROOT / "samples" / "thoracic_uld_slab.npz",
+    "chest": REPO_ROOT / "samples" / "chest_b50f_10pct_slab.npz",
+    "neuro": REPO_ROOT / "samples" / "neuro_h40s_25pct_slab.npz",
     "phantom": REPO_ROOT / "samples" / "synthetic_liver_ct_slab.npz",
 }
 
@@ -197,9 +201,9 @@ def parse_args() -> argparse.Namespace:
     src = p.add_mutually_exclusive_group()
     src.add_argument(
         "--sample",
-        choices=sorted(BUNDLED_SAMPLES.keys()),
+        choices=list(BUNDLED_SAMPLES.keys()),
         default=None,
-        help="Run on a bundled sample slab ('piglet' or 'phantom'). Defaults to 'piglet' if --input is omitted.",
+        help="Run on a bundled sample slab (abdomen, piglet, thoracic, chest, neuro, phantom). Defaults to 'abdomen'.",
     )
     src.add_argument(
         "--input",
@@ -237,7 +241,7 @@ def main() -> None:
         in_path = Path(args.input)
         stem = in_path.stem.replace(".nii", "")
     else:
-        sample_key = args.sample or "piglet"
+        sample_key = args.sample or "abdomen"
         in_path = BUNDLED_SAMPLES[sample_key]
         stem = sample_key
 
